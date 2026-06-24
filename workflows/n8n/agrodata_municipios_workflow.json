@@ -1,0 +1,115 @@
+{
+  "name": "AgroData - Municipios ZARC Cevada",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "municipios-zarc-cevada",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        96
+      ],
+      "id": "2f8b1c85-9d66-4cdb-8299-676cdce32145",
+      "name": "Webhook Municipios ZARC",
+      "webhookId": "8aa3db40-6f50-4d6d-ae4c-7107876e501a"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH params AS (\n    SELECT\n        UPPER('{{ $json.body?.uf || $json.uf || \"PR\" }}')::VARCHAR(2) AS uf,\n        '{{ $json.body?.safra || $json.safra || \"2025/2026\" }}'::VARCHAR(9) AS safra,\n        '{{ $json.body?.grupo_cultivar || $json.grupo_cultivar || \"II\" }}'::VARCHAR(5) AS grupo_cultivar,\n        '{{ $json.body?.solo_ad || $json.solo_ad || \"AD4\" }}'::VARCHAR(10) AS solo_ad,\n        {{ $json.body?.cod_manejo || $json.cod_manejo || 1 }}::INTEGER AS cod_manejo,\n        {{ $json.body?.ano_plantio || $json.ano_plantio || 2026 }}::INTEGER AS ano_plantio,\n        {{ $json.body?.risco_max || $json.risco_max || 40 }}::INTEGER AS risco_max\n),\n\nzarc_base AS (\n    SELECT\n        z.codigo_ibge,\n        m.nome_municipio,\n        z.uf,\n        z.safra,\n        z.grupo_cultivar,\n        z.solo_ad,\n        z.cod_manejo,\n        z.nome_manejo,\n        z.decendio,\n        z.risco,\n        z.portaria,\n        z.fonte_url,\n        ST_Y(ST_PointOnSurface(m.geom)) AS latitude,\n        ST_X(ST_PointOnSurface(m.geom)) AS longitude,\n        c.altitude,\n        c.temp_jan, c.temp_fev, c.temp_mar, c.temp_abr, c.temp_mai, c.temp_jun,\n        c.temp_jul, c.temp_ago, c.temp_set, c.temp_out, c.temp_nov, c.temp_dez,\n        c.chuva_jan, c.chuva_fev, c.chuva_mar, c.chuva_abr, c.chuva_mai, c.chuva_jun,\n        c.chuva_jul, c.chuva_ago, c.chuva_set, c.chuva_out, c.chuva_nov, c.chuva_dez\n    FROM br_zarc_cevada z\n    JOIN br_municipios m\n        ON m.codigo_ibge = z.codigo_ibge\n    LEFT JOIN br_clima_historico c\n        ON c.codigo_ibge = z.codigo_ibge\n    CROSS JOIN params p\n    WHERE z.uf = p.uf\n      AND z.safra = p.safra\n      AND z.grupo_cultivar = p.grupo_cultivar\n      AND z.solo_ad = p.solo_ad\n      AND z.cod_manejo = p.cod_manejo\n      AND z.risco <= p.risco_max\n)\n\nSELECT\n    p.uf AS param_uf,\n    p.safra AS param_safra,\n    p.grupo_cultivar AS param_grupo_cultivar,\n    p.solo_ad AS param_solo_ad,\n    p.cod_manejo AS param_cod_manejo,\n    p.ano_plantio AS param_ano_plantio,\n    p.risco_max AS param_risco_max,\n    z.*\nFROM params p\nLEFT JOIN zarc_base z\n    ON TRUE\nORDER BY\n    z.risco ASC NULLS LAST,\n    z.decendio ASC NULLS LAST,\n    z.nome_municipio ASC NULLS LAST;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        176,
+        80
+      ],
+      "id": "6405c94f-42ef-44b6-b218-fb642872b5c4",
+      "name": "Buscar melhores janelas por municipio"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((item) => item.json || {});\nconst first = rows[0] || {};\n\nconst monthKeys = [\"jan\", \"fev\", \"mar\", \"abr\", \"mai\", \"jun\", \"jul\", \"ago\", \"set\", \"out\", \"nov\", \"dez\"];\nconst monthNames = {\n    jan: \"Janeiro\",\n    fev: \"Fevereiro\",\n    mar: \"Marco\",\n    abr: \"Abril\",\n    mai: \"Maio\",\n    jun: \"Junho\",\n    jul: \"Julho\",\n    ago: \"Agosto\",\n    set: \"Setembro\",\n    out: \"Outubro\",\n    nov: \"Novembro\",\n    dez: \"Dezembro\"\n};\n\nfunction toNumber(value, fallback = null) {\n    if (value === null || value === undefined || value === \"\") return fallback;\n    const number = Number(value);\n    return Number.isFinite(number) ? number : fallback;\n}\n\nfunction round(value, decimals = 1) {\n    const number = toNumber(value);\n    if (number === null) return null;\n    return Number(number.toFixed(decimals));\n}\n\nfunction pad(value) {\n    return String(value).padStart(2, \"0\");\n}\n\nfunction prioridadeZarc(risco) {\n    if (risco === 20) return 1;\n    if (risco === 30) return 2;\n    if (risco === 40) return 3;\n    return 9;\n}\n\nfunction scoreZarc(risco) {\n    if (risco === 20) return 70;\n    if (risco === 30) return 50;\n    if (risco === 40) return 30;\n    return null;\n}\n\nfunction statusZarc(risco) {\n    if (risco === 20) {\n        return { status_zarc: \"ZARC_20\", status_label: \"ZARC 20%\", classe_zarc: \"Baixo risco oficial\" };\n    }\n    if (risco === 30) {\n        return { status_zarc: \"ZARC_30\", status_label: \"ZARC 30%\", classe_zarc: \"Risco intermediario oficial\" };\n    }\n    if (risco === 40) {\n        return { status_zarc: \"ZARC_40\", status_label: \"ZARC 40%\", classe_zarc: \"Alto risco oficial\" };\n    }\n    return { status_zarc: \"FORA_DO_ZONEAMENTO\", status_label: \"Fora do zoneamento\", classe_zarc: \"Sem indicacao oficial\" };\n}\n\nfunction classeScore(score) {\n    if (score === null || score === undefined) return \"Score nao aplicavel\";\n    if (score >= 85) return \"Alta prioridade regional\";\n    if (score >= 70) return \"Boa prioridade regional\";\n    if (score >= 50) return \"Prioridade intermediaria\";\n    return \"Prioridade baixa dentro do zoneamento\";\n}\n\nfunction decendioParaIntervalo(decendio, ano) {\n    const dec = toNumber(decendio);\n    if (!dec || dec < 1 || dec > 36) {\n        return {\n            mes_numero: null,\n            mes_key: null,\n            mes_nome: null,\n            inicio: null,\n            fim: null,\n            dia_sugerido: null,\n            data_sugerida_iso: null\n        };\n    }\n\n    const mes = Math.floor((dec - 1) / 3) + 1;\n    const parte = ((dec - 1) % 3) + 1;\n    const diaInicio = parte === 1 ? 1 : parte === 2 ? 11 : 21;\n    const diaFim = parte === 1 ? 10 : parte === 2 ? 20 : new Date(ano, mes, 0).getDate();\n    const diaSugerido = parte === 1 ? 5 : parte === 2 ? 15 : 25;\n    const mesKey = monthKeys[mes - 1];\n\n    return {\n        mes_numero: mes,\n        mes_key: mesKey,\n        mes_nome: monthNames[mesKey],\n        inicio: `${pad(diaInicio)}/${pad(mes)}/${ano}`,\n        fim: `${pad(diaFim)}/${pad(mes)}/${ano}`,\n        dia_sugerido: `${pad(diaSugerido)}/${pad(mes)}/${ano}`,\n        data_sugerida_iso: `${ano}-${pad(mes)}-${pad(diaSugerido)}`\n    };\n}\n\nfunction maiorSequencia(decendios) {\n    const ordenados = [...new Set(decendios.map(Number).filter(Number.isFinite))].sort((a, b) => a - b);\n    if (!ordenados.length) return 0;\n\n    let atual = 1;\n    let maior = 1;\n    for (let i = 1; i < ordenados.length; i++) {\n        if (ordenados[i] === ordenados[i - 1] + 1) {\n            atual += 1;\n            maior = Math.max(maior, atual);\n        } else {\n            atual = 1;\n        }\n    }\n    return maior;\n}\n\nfunction cycleMonthKeys(startMonthIndex, length = 5) {\n    const keys = [];\n    for (let i = 0; i < length; i++) {\n        keys.push(monthKeys[(startMonthIndex + i) % 12]);\n    }\n    return keys;\n}\n\nfunction average(values) {\n    if (!values.length || values.some((value) => value === null)) return null;\n    return values.reduce((sum, value) => sum + value, 0) / values.length;\n}\n\nfunction sum(values) {\n    if (!values.length || values.some((value) => value === null)) return null;\n    return values.reduce((total, value) => total + value, 0);\n}\n\nfunction rangeScore(value, min, max, maxPoints) {\n    const number = toNumber(value);\n    if (number === null) return 0;\n    if (number >= min && number <= max) return maxPoints;\n\n    const distance = number < min ? min - number : number - max;\n    const tolerance = Math.max(max - min, 1);\n    return Math.max(0, maxPoints * (1 - distance / tolerance));\n}\n\nfunction normalizeClimate(row, bestMonthIndex) {\n    const keys = cycleMonthKeys(bestMonthIndex, 5);\n    const tempValues = keys.map((key) => toNumber(row[`temp_${key}`]));\n    const rainValues = keys.map((key) => toNumber(row[`chuva_${key}`]));\n    const tempMedia = average(tempValues);\n    const chuvaCiclo = sum(rainValues);\n    const alertas = [];\n\n    if (tempMedia === null || chuvaCiclo === null) {\n        alertas.push(\"Sem dados climaticos suficientes para o ciclo estimado.\");\n    }\n\n    return {\n        ciclo_climatico_meses: keys.map((key) => monthNames[key]).join(\", \"),\n        temp_media_ciclo: round(tempMedia, 1),\n        chuva_ciclo: round(chuvaCiclo, 1),\n        score_clima_temperatura: tempMedia === null ? 0 : Math.round(rangeScore(tempMedia, 10, 22, 8)),\n        score_clima_chuva: chuvaCiclo === null ? 0 : Math.round(rangeScore(chuvaCiclo, 225, 750, 7)),\n        alertas\n    };\n}\n\nconst params = {\n    uf: first.param_uf || first.uf || \"PR\",\n    safra: first.param_safra || first.safra || \"2025/2026\",\n    grupo_cultivar: first.param_grupo_cultivar || first.grupo_cultivar || \"II\",\n    solo_ad: first.param_solo_ad || first.solo_ad || \"AD4\",\n    cod_manejo: toNumber(first.param_cod_manejo ?? first.cod_manejo, 1),\n    ano_plantio: toNumber(first.param_ano_plantio, 2026),\n    risco_max: toNumber(first.param_risco_max, 40)\n};\n\nconst validRows = rows.filter((row) => row.codigo_ibge && toNumber(row.risco) !== null && row.decendio);\nconst grouped = new Map();\n\nfor (const row of validRows) {\n    const key = String(row.codigo_ibge);\n    if (!grouped.has(key)) grouped.set(key, []);\n    grouped.get(key).push(row);\n}\n\nconst municipios = [];\n\nfor (const [codigoIbge, registros] of grouped.entries()) {\n    const riscos = registros.map((row) => toNumber(row.risco)).filter((value) => value !== null);\n    const melhorRisco = Math.min(...riscos);\n    const janelasMelhorRisco = registros\n        .filter((row) => toNumber(row.risco) === melhorRisco)\n        .sort((a, b) => toNumber(a.decendio, 999) - toNumber(b.decendio, 999));\n    const melhorRegistro = janelasMelhorRisco[0];\n    const melhorDecendio = toNumber(melhorRegistro.decendio);\n    const intervalo = decendioParaIntervalo(melhorDecendio, params.ano_plantio);\n    const seq = maiorSequencia(janelasMelhorRisco.map((row) => toNumber(row.decendio)));\n    const scoreJanelaQuantidade = Math.min(janelasMelhorRisco.length * 3, 9);\n    const scoreJanelaContinuidade = Math.min(seq * 2, 6);\n    const scoreZ = scoreZarc(melhorRisco);\n    const clima = normalizeClimate(melhorRegistro, (intervalo.mes_numero || 1) - 1);\n    const scoreRegional = scoreZ === null\n        ? null\n        : Math.round(scoreZ + scoreJanelaQuantidade + scoreJanelaContinuidade + clima.score_clima_temperatura + clima.score_clima_chuva);\n    const status = statusZarc(melhorRisco);\n\n    municipios.push({\n        codigo_ibge: toNumber(codigoIbge),\n        nome_municipio: melhorRegistro.nome_municipio,\n        uf: melhorRegistro.uf || params.uf,\n        safra: melhorRegistro.safra || params.safra,\n        grupo_cultivar: melhorRegistro.grupo_cultivar || params.grupo_cultivar,\n        solo_ad: melhorRegistro.solo_ad || params.solo_ad,\n        cod_manejo: toNumber(melhorRegistro.cod_manejo, params.cod_manejo),\n        nome_manejo: melhorRegistro.nome_manejo || \"Sequeiro\",\n        risco: melhorRisco,\n        prioridade_zarc: prioridadeZarc(melhorRisco),\n        status_zarc: status.status_zarc,\n        status_label: status.status_label,\n        classe_zarc: status.classe_zarc,\n        score_regional: scoreRegional,\n        classe_score: classeScore(scoreRegional),\n        score_zarc: scoreZ,\n        score_janela_quantidade: scoreJanelaQuantidade,\n        score_janela_continuidade: scoreJanelaContinuidade,\n        score_clima_temperatura: clima.score_clima_temperatura,\n        score_clima_chuva: clima.score_clima_chuva,\n        qtd_janelas_melhor_risco: janelasMelhorRisco.length,\n        maior_sequencia_janelas: seq,\n        melhor_decendio: melhorDecendio,\n        decendio: melhorDecendio,\n        mes_nome: intervalo.mes_nome,\n        inicio: intervalo.inicio,\n        fim: intervalo.fim,\n        dia_sugerido: intervalo.dia_sugerido,\n        data_sugerida_iso: intervalo.data_sugerida_iso,\n        ciclo_climatico_meses: clima.ciclo_climatico_meses,\n        chuva_ciclo: clima.chuva_ciclo,\n        temp_media_ciclo: clima.temp_media_ciclo,\n        altitude: round(toNumber(melhorRegistro.altitude), 0),\n        portaria: melhorRegistro.portaria || null,\n        fonte_url: melhorRegistro.fonte_url || null,\n        latitude: toNumber(melhorRegistro.latitude),\n        longitude: toNumber(melhorRegistro.longitude),\n        alertas_complementares: clima.alertas,\n        criterio_ranking: \"Ordenacao por prioridade oficial ZARC, score regional dentro do mesmo risco, melhor decendio e nome do municipio. O score e complementar e nao substitui o ZARC oficial.\",\n        ranking: null,\n        posicao_ranking: null\n    });\n}\n\nmunicipios.sort((a, b) => {\n    if (a.prioridade_zarc !== b.prioridade_zarc) return a.prioridade_zarc - b.prioridade_zarc;\n    if ((b.score_regional ?? -1) !== (a.score_regional ?? -1)) return (b.score_regional ?? -1) - (a.score_regional ?? -1);\n    if ((a.melhor_decendio ?? 999) !== (b.melhor_decendio ?? 999)) return (a.melhor_decendio ?? 999) - (b.melhor_decendio ?? 999);\n    return String(a.nome_municipio || \"\").localeCompare(String(b.nome_municipio || \"\"), \"pt-BR\");\n});\n\nmunicipios.forEach((municipio, index) => {\n    municipio.posicao_ranking = index + 1;\n    municipio.ranking = index + 1;\n});\n\nconst totalRisco20 = municipios.filter((item) => item.risco === 20).length;\nconst totalRisco30 = municipios.filter((item) => item.risco === 30).length;\nconst totalRisco40 = municipios.filter((item) => item.risco === 40).length;\nconst scores = municipios.map((item) => item.score_regional).filter((score) => score !== null && score !== undefined);\nconst scoreMedio = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;\nconst melhorMunicipio = municipios[0] || null;\n\nconst resumo = {\n    uf: params.uf,\n    safra: params.safra,\n    grupo_cultivar: params.grupo_cultivar,\n    solo_ad: params.solo_ad,\n    cod_manejo: params.cod_manejo,\n    risco_max: params.risco_max,\n    total_municipios: municipios.length,\n    total_risco_20: totalRisco20,\n    total_risco_30: totalRisco30,\n    total_risco_40: totalRisco40,\n    risco_20: totalRisco20,\n    risco_30: totalRisco30,\n    risco_40: totalRisco40,\n    score_medio: scoreMedio,\n    melhor_municipio: melhorMunicipio ? melhorMunicipio.nome_municipio : null\n};\n\nreturn [\n    {\n        json: {\n            ...params,\n            total_municipios: municipios.length,\n            resumo,\n            score_medio: scoreMedio,\n            melhor_municipio: melhorMunicipio,\n            municipios_por_risco: {\n                risco_20: municipios.filter((item) => item.risco === 20),\n                risco_30: municipios.filter((item) => item.risco === 30),\n                risco_40: municipios.filter((item) => item.risco === 40)\n            },\n            top_10: municipios.slice(0, 10),\n            municipios,\n            melhores_municipios: municipios,\n            mensagem: municipios.length\n                ? `${municipios.length} municipio(s) encontrados em ${params.uf}. Ranking ordenado por prioridade ZARC e score regional complementar.`\n                : `Nenhum municipio encontrado em ${params.uf} para a combinacao tecnica selecionada. Score nao aplicavel, pois nao ha indicacao oficial no ZARC para a combinacao informada.`,\n            criterio_recomendacao: \"Score regional e complementar. O ZARC oficial permanece como decisor principal: risco 20% sempre vem antes de 30%, e 30% sempre vem antes de 40%.\"\n        }\n    }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        80
+      ],
+      "id": "734bdb56-f189-4c90-9fe5-41d055b7c0e1",
+      "name": "Formatar ranking regional"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        592,
+        80
+      ],
+      "id": "0f40f085-a933-4020-9f83-dd321129060b",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Municipios ZARC": {
+      "main": [
+        [
+          {
+            "node": "Buscar melhores janelas por municipio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar melhores janelas por municipio": {
+      "main": [
+        [
+          {
+            "node": "Formatar ranking regional",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar ranking regional": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c611f5bb-11e2-4bb8-9e63-347418999457",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0dcfb2d325f71c73c3ad7a924899111059342b51c2f4208c6bafc06287d58670"
+  },
+  "nodeGroups": [],
+  "id": "municipios-zarc-cevada",
+  "tags": []
+}

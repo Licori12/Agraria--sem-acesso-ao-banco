@@ -1,0 +1,22 @@
+.env
+credenciais.env
+__pycache__/
+*.py[cod]
+*.log
+~$*.docx
+
+# Dados e documentos locais nao entram no repositorio publico
+data/
+docs/
+DOCUMENTO_TECNICO_BASE_RELATORIO.md
+CHECKLIST_IMAGENS_RELATORIO.md
+RESUMO_EXECUTIVO_PROJETO.md
+
+# Local tool/runtime folders
+.venv/
+.tools/
+node_modules/
+
+# Editor state
+.vscode/
+.idea/

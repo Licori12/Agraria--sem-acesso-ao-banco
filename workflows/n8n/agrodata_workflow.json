@@ -1,0 +1,115 @@
+{
+  "name": "AgroData - Laudo ZARC Cevada",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bd9c30cd-11b8-4bb7-a339-27de688f15c7",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        96
+      ],
+      "id": "305a532f-0b3e-4d64-bcbc-fe72c5b0c468",
+      "name": "Webhook",
+      "webhookId": "bd9c30cd-11b8-4bb7-a339-27de688f15c7"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH params AS (\n    SELECT\n        ST_SetSRID(\n            ST_MakePoint(\n                {{ $json.body?.longitude ?? $json.longitude }},\n                {{ $json.body?.latitude ?? $json.latitude }}\n            ),\n            4326\n        ) AS ponto,\n\n        '{{ $json.body?.data_plantio || $json.data_plantio || \"2026-06-15\" }}'::DATE AS data_plantio,\n\n        CASE EXTRACT(MONTH FROM '{{ $json.body?.data_plantio || $json.data_plantio || \"2026-06-15\" }}'::DATE)::INTEGER\n            WHEN 1 THEN 'jan'\n            WHEN 2 THEN 'fev'\n            WHEN 3 THEN 'mar'\n            WHEN 4 THEN 'abr'\n            WHEN 5 THEN 'mai'\n            WHEN 6 THEN 'jun'\n            WHEN 7 THEN 'jul'\n            WHEN 8 THEN 'ago'\n            WHEN 9 THEN 'set'\n            WHEN 10 THEN 'out'\n            WHEN 11 THEN 'nov'\n            WHEN 12 THEN 'dez'\n        END AS mes_consulta,\n\n        '{{ $json.body?.safra || $json.safra || \"2025/2026\" }}'::VARCHAR(9) AS safra,\n\n        '{{ $json.body?.grupo_cultivar || $json.grupo_cultivar || \"II\" }}'::VARCHAR(5) AS grupo_cultivar,\n\n        '{{ $json.body?.solo_ad || $json.solo_ad || \"AD4\" }}'::VARCHAR(10) AS solo_ad,\n\n        {{ $json.body?.cod_manejo || $json.cod_manejo || 1 }}::INTEGER AS cod_manejo\n),\n\nparams_decendio AS (\n    SELECT\n        *,\n        (\n            (EXTRACT(MONTH FROM data_plantio)::INTEGER - 1) * 3\n            +\n            CASE\n                WHEN EXTRACT(DAY FROM data_plantio)::INTEGER <= 10 THEN 1\n                WHEN EXTRACT(DAY FROM data_plantio)::INTEGER <= 20 THEN 2\n                ELSE 3\n            END\n        ) AS decendio\n    FROM params\n),\n\nmunicipio_alvo AS (\n    SELECT\n        m.nome_municipio,\n        m.codigo_ibge,\n        CASE\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '11' THEN 'RO'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '12' THEN 'AC'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '13' THEN 'AM'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '14' THEN 'RR'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '15' THEN 'PA'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '16' THEN 'AP'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '17' THEN 'TO'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '21' THEN 'MA'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '22' THEN 'PI'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '23' THEN 'CE'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '24' THEN 'RN'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '25' THEN 'PB'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '26' THEN 'PE'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '27' THEN 'AL'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '28' THEN 'SE'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '29' THEN 'BA'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '31' THEN 'MG'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '32' THEN 'ES'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '33' THEN 'RJ'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '35' THEN 'SP'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '41' THEN 'PR'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '42' THEN 'SC'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '43' THEN 'RS'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '50' THEN 'MS'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '51' THEN 'MT'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '52' THEN 'GO'\n            WHEN LEFT(m.codigo_ibge::TEXT, 2) = '53' THEN 'DF'\n            ELSE NULL\n        END AS uf_municipio,\n        m.geom\n    FROM br_municipios m\n    JOIN params_decendio p\n        ON ST_Covers(m.geom, p.ponto)\n    LIMIT 1\n)\n\nSELECT\n    m.nome_municipio,\n    m.codigo_ibge,\n    m.uf_municipio,\n\n    p.safra,\n    p.data_plantio,\n    p.mes_consulta,\n    p.grupo_cultivar,\n    p.solo_ad,\n    p.cod_manejo,\n    p.decendio,\n\n    z.risco AS risco_zarc,\n    z.nome_manejo,\n    z.portaria,\n\n    c.altitude,\n\n    c.temp_jan,\n    c.temp_fev,\n    c.temp_mar,\n    c.temp_abr,\n    c.temp_mai,\n    c.temp_jun,\n    c.temp_jul,\n    c.temp_ago,\n    c.temp_set,\n    c.temp_out,\n    c.temp_nov,\n    c.temp_dez,\n\n    c.chuva_jan,\n    c.chuva_fev,\n    c.chuva_mar,\n    c.chuva_abr,\n    c.chuva_mai,\n    c.chuva_jun,\n    c.chuva_jul,\n    c.chuva_ago,\n    c.chuva_set,\n    c.chuva_out,\n    c.chuva_nov,\n    c.chuva_dez\n\nFROM params_decendio p\n\nJOIN municipio_alvo m\n    ON TRUE\n\nJOIN br_clima_historico c\n    ON c.codigo_ibge = m.codigo_ibge\n\nLEFT JOIN LATERAL (\n    SELECT\n        z.risco,\n        z.nome_manejo,\n        z.portaria\n    FROM br_zarc_cevada z\n    WHERE z.codigo_ibge = m.codigo_ibge\n      AND z.safra = p.safra\n      AND z.grupo_cultivar = p.grupo_cultivar\n      AND z.solo_ad = p.solo_ad\n      AND z.cod_manejo = p.cod_manejo\n      AND z.decendio = p.decendio\n    ORDER BY z.risco ASC\n    LIMIT 1\n) z ON TRUE\n\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        176,
+        80
+      ],
+      "id": "1fd33558-6251-41fb-93a5-43f63e29c51a",
+      "name": "Execute a SQL query"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"nome_municipio\": $json.nome_municipio,\n    \"codigo_ibge\": $json.codigo_ibge,\n    \"uf_municipio\": $json.uf_municipio,\n\n    \"safra\": $json.safra,\n    \"data_plantio\": $json.data_plantio,\n    \"data_plantio_formatada\": $json.data_plantio_formatada,\n    \"grupo_cultivar\": $json.grupo_cultivar,\n    \"solo_ad\": $json.solo_ad,\n    \"cod_manejo\": $json.cod_manejo,\n    \"nome_manejo\": $json.nome_manejo,\n    \"decendio\": $json.decendio,\n    \"portaria\": $json.portaria,\n\n    \"risco_zarc\": $json.risco_zarc,\n    \"status_zarc\": $json.status_zarc,\n    \"classe_zarc\": $json.classe_zarc,\n    \"mensagem_zarc\": $json.mensagem_zarc,\n\n    \"status_final\": $json.status_final,\n    \"status_aptidao\": $json.status_aptidao,\n    \"cor_mapa\": $json.cor_mapa,\n\n    \"altitude\": $json.altitude,\n    \"mes_consulta\": $json.mes_consulta,\n    \"mes_nome\": $json.mes_nome,\n    \"mes_referencia_plantio\": $json.mes_referencia_plantio,\n    \"mes_referencia_plantio_nome\": $json.mes_referencia_plantio_nome,\n    \"ciclo_climatico_meses_array\": $json.ciclo_climatico_meses_array,\n    \"ciclo_climatico_meses\": $json.ciclo_climatico_meses,\n\n    \"classe_mensal\": $json.classe_mensal,\n    \"score_mensal\": $json.score_mensal,\n\n    \"chuva_mes\": $json.chuva_mes,\n    \"temp_mes\": $json.temp_mes,\n    \"chuva_ciclo\": $json.chuva_ciclo,\n    \"temp_media_ciclo\": $json.temp_media_ciclo,\n    \"temp_ciclo\": $json.temp_ciclo,\n\n    \"motivo_inaptidao\": $json.motivo_inaptidao,\n    \"alertas_complementares\": $json.alertas_complementares,\n    \"resumo_alertas\": $json.resumo_alertas,\n\n    \"laudo_tecnico\": $json.laudo_tecnico,\n    \"justificativa_ia\": $json.justificativa_ia,\n    \"justificativa\": $json.justificativa,\n\n    \"grafico_chuva\": [\n      $json.chuva_jan, $json.chuva_fev, $json.chuva_mar,\n      $json.chuva_abr, $json.chuva_mai, $json.chuva_jun,\n      $json.chuva_jul, $json.chuva_ago, $json.chuva_set,\n      $json.chuva_out, $json.chuva_nov, $json.chuva_dez\n    ],\n\n    \"grafico_temp\": [\n      $json.temp_jan, $json.temp_fev, $json.temp_mar,\n      $json.temp_abr, $json.temp_mai, $json.temp_jun,\n      $json.temp_jul, $json.temp_ago, $json.temp_set,\n      $json.temp_out, $json.temp_nov, $json.temp_dez\n    ]\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        640,
+        80
+      ],
+      "id": "315f76ec-7c82-42ca-8f9a-118ad5ebcf9a",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst monthKeys = [\"jan\", \"fev\", \"mar\", \"abr\", \"mai\", \"jun\", \"jul\", \"ago\", \"set\", \"out\", \"nov\", \"dez\"];\n\nconst monthLabels = {\n    jan: \"Janeiro\",\n    fev: \"Fevereiro\",\n    mar: \"Março\",\n    abr: \"Abril\",\n    mai: \"Maio\",\n    jun: \"Junho\",\n    jul: \"Julho\",\n    ago: \"Agosto\",\n    set: \"Setembro\",\n    out: \"Outubro\",\n    nov: \"Novembro\",\n    dez: \"Dezembro\",\n};\n\nfunction toNumber(value) {\n    if (value === null || value === undefined || value === \"\") return null;\n    const number = Number(value);\n    return Number.isFinite(number) ? number : null;\n}\n\nfunction getMonthly(prefix, month) {\n    return toNumber(data[prefix + \"_\" + month]);\n}\n\nfunction sum(values) {\n    const valid = values.filter((value) => value !== null);\n    return valid.length ? valid.reduce((total, value) => total + value, 0) : null;\n}\n\nfunction average(values) {\n    const valid = values.filter((value) => value !== null);\n    return valid.length ? sum(valid) / valid.length : null;\n}\n\nfunction roundOrNull(value, decimals = 2) {\n    return value === null ? null : Number(value.toFixed(decimals));\n}\n\nfunction formatDateBR(value) {\n    const date = new Date(value);\n    if (Number.isNaN(date.getTime())) return value || null;\n\n    return new Intl.DateTimeFormat(\"pt-BR\", { timeZone: \"UTC\" }).format(date);\n}\n\nfunction getMonthKeyFromDate(dateValue) {\n    const date = new Date(dateValue);\n    if (Number.isNaN(date.getTime())) return \"jun\";\n\n    return monthKeys[date.getUTCMonth()];\n}\n\nfunction getCycleMonthsFromPlantingDate(dateValue, cycleLengthMonths = 5) {\n    const date = new Date(dateValue);\n\n    if (Number.isNaN(date.getTime())) {\n        return [\"jun\", \"jul\", \"ago\", \"set\", \"out\"];\n    }\n\n    const startMonthIndex = date.getUTCMonth();\n    const months = [];\n\n    for (let i = 0; i < cycleLengthMonths; i++) {\n        const index = (startMonthIndex + i) % 12;\n        months.push(monthKeys[index]);\n    }\n\n    return months;\n}\n\nfunction formatCycleMonthsLabel(months) {\n    if (!Array.isArray(months) || months.length === 0) return \"Não informado\";\n\n    const nomes = months.map((month) => monthLabels[month] || month);\n\n    if (nomes.length === 1) return nomes[0];\n\n    return nomes.slice(0, -1).join(\", \") + \" e \" + nomes[nomes.length - 1];\n}\n\nfunction classificarZarc(risco) {\n    if (risco === null || risco === undefined) {\n        return {\n            status_zarc: \"FORA_DO_ZONEAMENTO\",\n            status_final: \"NAO_RECOMENDADO\",\n            classe_zarc: \"Fora do ZARC\",\n            cor_mapa: \"vermelho\",\n            mensagem_zarc: \"Fora do ZARC oficial para esta combinação de município, safra, solo, grupo de cultivar, manejo e data de semeadura.\"\n        };\n    }\n\n    if (risco === 20) {\n        return {\n            status_zarc: \"ZARC_20\",\n            status_final: \"VIAVEL\",\n            classe_zarc: \"Baixo risco oficial\",\n            cor_mapa: \"verde\",\n            mensagem_zarc: \"Área dentro do ZARC oficial com risco climático de 20%.\"\n        };\n    }\n\n    if (risco === 30) {\n        return {\n            status_zarc: \"ZARC_30\",\n            status_final: \"VIAVEL_COM_ATENCAO\",\n            classe_zarc: \"Risco intermediário oficial\",\n            cor_mapa: \"amarelo\",\n            mensagem_zarc: \"Área dentro do ZARC oficial com risco climático de 30%.\"\n        };\n    }\n\n    if (risco === 40) {\n        return {\n            status_zarc: \"ZARC_40\",\n            status_final: \"RESTRITO\",\n            classe_zarc: \"Alto risco oficial\",\n            cor_mapa: \"laranja\",\n            mensagem_zarc: \"Área dentro do ZARC oficial com risco climático de 40%.\"\n        };\n    }\n\n    return {\n        status_zarc: \"RISCO_INVALIDO\",\n        status_final: \"NAO_RECOMENDADO\",\n        classe_zarc: \"Risco inválido\",\n        cor_mapa: \"vermelho\",\n        mensagem_zarc: \"Registro ZARC encontrado, mas com valor de risco inválido.\"\n    };\n}\n\nfunction statusTexto(status) {\n    const labels = {\n        VIAVEL: \"viável\",\n        VIAVEL_COM_ATENCAO: \"viável com atenção\",\n        RESTRITO: \"restrito\",\n        NAO_RECOMENDADO: \"não recomendado\"\n    };\n\n    return labels[status] || String(status || \"sem status\").toLowerCase();\n}\n\nfunction scoreRange(value, min, max) {\n    if (value === null) return null;\n    if (value >= min && value <= max) return 1;\n\n    const distance = value < min ? min - value : value - max;\n    const tolerance = Math.max((max - min) * 0.95, 1);\n\n    return Math.max(0, 1 - distance / tolerance);\n}\n\nconst mesConsulta = getMonthKeyFromDate(data.data_plantio || data.mes_consulta);\nconst cycleMonths = getCycleMonthsFromPlantingDate(data.data_plantio, 5);\nconst cicloClimaticoLabel = formatCycleMonthsLabel(cycleMonths);\n\nconst cycleRain = sum(cycleMonths.map((month) => getMonthly(\"chuva\", month)));\nconst cycleTemp = average(cycleMonths.map((month) => getMonthly(\"temp\", month)));\n\nconst tempMes = getMonthly(\"temp\", mesConsulta);\nconst chuvaMes = getMonthly(\"chuva\", mesConsulta);\n\nconst tempScore = scoreRange(cycleTemp, 10, 22);\nconst rainScore = scoreRange(cycleRain, 225, 750);\n\nconst weightedScores = [\n    { score: tempScore, weight: 0.58 },\n    { score: rainScore, weight: 0.42 },\n].filter((item) => item.score !== null);\n\nconst scoreMensal = weightedScores.length\n    ? Math.round(\n        (\n            weightedScores.reduce((total, item) => total + (item.score * item.weight), 0)\n            /\n            weightedScores.reduce((total, item) => total + item.weight, 0)\n        ) * 100\n    )\n    : 0;\n\nconst classeMensal =\n    scoreMensal >= 80 ? \"Propícia\" :\n    scoreMensal >= 62 ? \"Favorável\" :\n    scoreMensal >= 45 ? \"Moderada\" :\n    \"Restrita\";\n\nconst riscoZarc = toNumber(data.risco_zarc);\nconst zarc = classificarZarc(riscoZarc);\nconst altitude = toNumber(data.altitude);\n\nlet motivos = [zarc.mensagem_zarc];\nlet alertas = [];\n\nif (cycleRain === null || cycleTemp === null) {\n    alertas.push(\"Sem dados climáticos suficientes para calcular o ciclo estimado.\");\n} else {\n    if (cycleRain < 225) {\n        alertas.push(\"Chuva acumulada no ciclo estimado abaixo da faixa esperada.\");\n    }\n\n    if (cycleRain > 750) {\n        alertas.push(\"Chuva acumulada no ciclo estimado acima da faixa esperada.\");\n    }\n\n    if (cycleTemp < 10) {\n        alertas.push(\"Temperatura média do ciclo estimado abaixo da faixa esperada.\");\n    }\n\n    if (cycleTemp > 22) {\n        alertas.push(\"Temperatura média do ciclo estimado acima da faixa esperada.\");\n    }\n}\n\nif (altitude !== null && altitude < 600) {\n    alertas.push(\"Altitude inferior a 600 m. Atenção para limitação térmica e qualidade cervejeira.\");\n}\n\nconst municipio = data.nome_municipio || \"Município não identificado\";\nconst uf = data.uf_municipio ? \" - \" + data.uf_municipio : \"\";\nconst chuvaCicloTexto = cycleRain === null ? \"não informada\" : roundOrNull(cycleRain) + \" mm\";\nconst tempCicloTexto = cycleTemp === null ? \"não informada\" : roundOrNull(cycleTemp) + \" °C\";\nconst altitudeTexto = altitude === null ? \"não informada\" : altitude + \" m\";\n\nlet laudoTecnico;\nif (riscoZarc === null || riscoZarc === undefined) {\n    laudoTecnico = municipio + uf + \" está fora do ZARC oficial para cevada cervejeira na combinação informada. Na análise climática complementar do ciclo estimado (\" + cicloClimaticoLabel + \"), a região apresenta chuva acumulada de \" + chuvaCicloTexto + \", temperatura média de \" + tempCicloTexto + \" e altitude de \" + altitudeTexto + \". A análise climática complementar não deve sobrescrever a ausência de indicação oficial.\";\n} else {\n    laudoTecnico = municipio + uf + \" está dentro do ZARC oficial para cevada cervejeira, com risco climático de \" + riscoZarc + \"%, sendo classificado como \" + statusTexto(zarc.status_final) + \". Na análise climática complementar do ciclo estimado (\" + cicloClimaticoLabel + \"), a região apresenta chuva acumulada de \" + chuvaCicloTexto + \", temperatura média de \" + tempCicloTexto + \" e altitude de \" + altitudeTexto + \". Essa análise climática é complementar e não substitui o ZARC oficial.\";\n}\n\nconst resultado = {\n    ...data,\n\n    safra: data.safra || \"2025/2026\",\n    data_plantio: data.data_plantio,\n    data_plantio_formatada: formatDateBR(data.data_plantio),\n    grupo_cultivar: data.grupo_cultivar,\n    solo_ad: data.solo_ad,\n    cod_manejo: toNumber(data.cod_manejo) || 1,\n    nome_manejo: data.nome_manejo || \"Sequeiro\",\n    portaria: data.portaria || null,\n    decendio: toNumber(data.decendio),\n\n    nome_municipio: data.nome_municipio,\n    codigo_ibge: data.codigo_ibge,\n    uf_municipio: data.uf_municipio || null,\n\n    mes_referencia_plantio: mesConsulta,\n    mes_referencia_plantio_nome: monthLabels[mesConsulta],\n    mes_consulta: mesConsulta,\n    mes_nome: monthLabels[mesConsulta],\n\n    ciclo_climatico_meses_array: cycleMonths,\n    ciclo_climatico_meses: cicloClimaticoLabel,\n\n    risco_zarc: riscoZarc,\n    status_zarc: zarc.status_zarc,\n    classe_zarc: zarc.classe_zarc,\n    mensagem_zarc: zarc.mensagem_zarc,\n\n    status_final: zarc.status_final,\n    status_aptidao: zarc.status_final,\n    cor_mapa: zarc.cor_mapa,\n\n    chuva_mes: roundOrNull(chuvaMes),\n    temp_mes: roundOrNull(tempMes),\n    score_mensal: scoreMensal,\n    classe_mensal: classeMensal,\n    chuva_ciclo: roundOrNull(cycleRain),\n    temp_media_ciclo: roundOrNull(cycleTemp),\n    temp_ciclo: roundOrNull(cycleTemp),\n\n    motivo_inaptidao: motivos.join(\" \"),\n    alertas_complementares: alertas,\n    resumo_alertas: alertas.length > 0\n        ? alertas.join(\" \")\n        : \"Dados climáticos complementares do ciclo estimado dentro da faixa esperada.\",\n\n    laudo_tecnico: laudoTecnico,\n    justificativa: laudoTecnico,\n    justificativa_ia: laudoTecnico\n};\n\nreturn [\n    {\n        json: resultado\n    }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        96
+      ],
+      "id": "82f6fa02-4419-4300-b1a9-354d4ec8a8a9",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9a87bbe0-72e0-4b05-85cc-d3fe28206fd1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0dcfb2d325f71c73c3ad7a924899111059342b51c2f4208c6bafc06287d58670"
+  },
+  "nodeGroups": [],
+  "id": "ThSfmFsZZHMbpEg5",
+  "tags": []
+}

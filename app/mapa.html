@@ -1,0 +1,424 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agrária | Zoneamento de Cevada</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="styles/mapa.css">
+</head>
+<body>
+    <div id="map"></div>
+
+    <main class="app-shell">
+        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Abrir menu" aria-expanded="false">
+            <span class="menu-lines"></span>
+        </button>
+
+        <div class="map-brand" aria-label="Agrária Zoneamento de Cevada">
+            <img class="brand-logo" src="../assets/images/agraria-logo.png" alt="Agrária">
+            <span class="brand-copy">
+                <strong>Agrária Cevada</strong>
+                <span>Zoneamento climático</span>
+            </span>
+        </div>
+
+        <aside class="drawer" id="drawer" aria-label="Menu de análise">
+            <header class="drawer-header">
+                <h1>Zoneamento de Cevada</h1>
+                <p>Cooperativa Agrária · ZARC oficial com análise climática complementar.</p>
+            </header>
+
+            <nav class="carousel-tabs" aria-label="Seções do menu">
+                <button class="tab-button active" type="button" data-slide="0">Consulta</button>
+                <button class="tab-button" type="button" data-slide="1">Regional</button>
+                <button class="tab-button" type="button" data-slide="2">Cevada</button>
+                <button class="tab-button" type="button" data-slide="3">Histórico</button>
+            </nav>
+
+            <div class="carousel-window">
+                <div class="carousel-track" id="carouselTrack">
+                    <section class="slide">
+                        <h2 class="section-title">Consulta territorial</h2>
+                        <form id="searchForm">
+                            <div class="field">
+                                <label for="citySearch">Cidade</label>
+                                <div class="search-row">
+                                    <input id="citySearch" type="search" placeholder="Guarapuava, PR" autocomplete="off">
+                                    <button class="primary-button" id="searchButton" type="submit">Buscar</button>
+                                </div>
+                            </div>
+                        </form>
+
+                        <p class="helper-note">Ou clique em uma coordenada no mapa para consultar.</p>
+
+                        <details class="technical-params">
+                            <summary>Alterar parâmetros técnicos</summary>
+                            <div class="technical-params-body">
+                                <h3>Parâmetros técnicos</h3>
+
+                                <div class="field">
+                                    <label for="safra">Safra</label>
+                                    <select id="safra">
+                                        <option value="2025/2026" selected>2025/2026</option>
+                                    </select>
+                                </div>
+
+                                <div class="field">
+                                    <label for="anoPlantio">Ano de plantio</label>
+                                    <input id="anoPlantio" type="number" min="2020" max="2035" value="2026">
+                                </div>
+
+                                <div class="field">
+                                    <label for="grupoCultivar">Grupo cultivar</label>
+                                    <select id="grupoCultivar">
+                                        <option value="I">I</option>
+                                        <option value="II" selected>II</option>
+                                        <option value="III">III</option>
+                                    </select>
+                                </div>
+
+                                <div class="field">
+                                    <label for="soloAd">Solo AD</label>
+                                    <select id="soloAd">
+                                        <option value="AD1">AD1</option>
+                                        <option value="AD2">AD2</option>
+                                        <option value="AD3">AD3</option>
+                                        <option value="AD4" selected>AD4</option>
+                                        <option value="AD5">AD5</option>
+                                        <option value="AD6">AD6</option>
+                                    </select>
+                                </div>
+
+                                <div class="field">
+                                    <label for="codManejo">Manejo</label>
+                                    <select id="codManejo">
+                                        <option value="1" selected>Sequeiro</option>
+                                    </select>
+                                </div>
+
+                                <div class="field">
+                                    <label for="janelaPlantio">Janela oficial de plantio</label>
+                                    <select id="janelaPlantio">
+                                        <option value="">Consulte uma coordenada no mapa</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </details>
+
+                        <div class="button-row">
+                            <button class="secondary-button" id="locateButton" type="button">Localizar</button>
+                            <button class="secondary-button" id="fitButton" type="button">Enquadrar</button>
+                        </div>
+
+                        <div class="result-panel" id="resultPanel">
+                            <p class="parameter-summary" id="territorialParamSummary">Consulta realizada com: Safra 2025/2026 · Grupo II · Solo AD4 · Sequeiro</p>
+
+                            <div class="result-card primary" id="bestWindowCard">
+                                <h3>Melhor janela oficial de plantio</h3>
+                                <div class="result-placeholder" id="bestWindowPlaceholder">Clique no mapa para buscar as janelas oficiais do ZARC.</div>
+                                <div id="bestWindowContent" hidden>
+                                    <div class="result-title" id="janelaMunicipio">Município</div>
+                                    <div class="result-grid">
+                                        <div class="result-field"><span>Melhor janela</span><strong id="melhorJanelaPeriodo">-</strong></div>
+                                        <div class="result-field"><span>Dia sugerido</span><strong id="melhorJanelaDia">-</strong></div>
+                                        <div class="result-field"><span>Mês ideal</span><strong id="melhorJanelaMes">-</strong></div>
+                                        <div class="result-field"><span>Risco ZARC</span><strong id="melhorJanelaRisco">-</strong></div>
+                                        <div class="result-field"><span>Classe</span><strong id="melhorJanelaClasse">-</strong></div>
+                                        <div class="result-field"><span>Critério</span><strong id="melhorJanelaCriterio">-</strong></div>
+                                    </div>
+                                    <p class="result-note" id="melhorJanelaMensagem"></p>
+                                    <p class="result-note">O ZARC trabalha por decêndios. O dia sugerido representa o ponto médio da janela, não uma data oficial única.</p>
+                                </div>
+                            </div>
+
+                            <div class="result-card primary" id="officialCard">
+                                <h3>Resultado oficial ZARC</h3>
+                                <div class="result-placeholder" id="officialPlaceholder">Clique no mapa ou busque uma cidade para consultar o zoneamento oficial.</div>
+                                <div id="officialContent" hidden>
+                                    <span class="result-status" id="status">Sem status</span>
+                                    <div class="result-title" id="municipio">Município</div>
+                                    <div class="result-grid">
+                                        <div class="result-field"><span>ZARC</span><strong id="zarc">-</strong></div>
+                                        <div class="result-field"><span>Classe ZARC</span><strong id="classeZarc">-</strong></div>
+                                        <div class="result-field"><span>Safra</span><strong id="safraResultado">-</strong></div>
+                                        <div class="result-field"><span>Semeadura</span><strong id="plantioResultado">-</strong></div>
+                                        <div class="result-field"><span>Decêndio</span><strong id="decendioResultado">-</strong></div>
+                                        <div class="result-field"><span>Grupo</span><strong id="grupoResultado">-</strong></div>
+                                        <div class="result-field"><span>Solo AD</span><strong id="soloResultado">-</strong></div>
+                                        <div class="result-field"><span>Manejo</span><strong id="manejoResultado">-</strong></div>
+                                    </div>
+                                    <p class="result-note" id="mensagemZarc"></p>
+                                    <p class="result-note" id="portariaResultado"></p>
+                                </div>
+                            </div>
+
+                            <div class="result-card" id="windowsCard">
+                                <h3>Janelas disponíveis</h3>
+                                <div class="result-placeholder" id="windowsPlaceholder">As janelas oficiais aparecerão após a consulta.</div>
+                                <div class="windows-list" id="windowsList"></div>
+                            </div>
+
+                            <div class="result-card">
+                                <h3>Laudo técnico</h3>
+                                <div class="laudo-text" id="laudo">Aguardando consulta.</div>
+                            </div>
+
+                            <div class="result-card" id="climateCard">
+                                <h3>Análise climática complementar do ciclo</h3>
+                                <div class="result-grid">
+                                    <div class="result-field wide-field"><span>Ciclo estimado</span><strong id="climaCiclo">-</strong></div>
+                                    <div class="result-field"><span>Chuva acumulada no ciclo</span><strong id="climaChuvaCiclo">-</strong></div>
+                                    <div class="result-field"><span>Temperatura média do ciclo</span><strong id="climaTempCiclo">-</strong></div>
+                                    <div class="result-field"><span>Altitude</span><strong id="climaAltitude">-</strong></div>
+                                </div>
+                                <p class="result-note">A análise climática é complementar e não substitui o ZARC oficial.</p>
+                                <p class="result-note" id="alertasComplementares"></p>
+                            </div>
+
+                            <div class="result-card">
+                                <h3>Chuva e temperatura</h3>
+                                <div class="chart-container">
+                                    <canvas id="resultChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="slide">
+                        <h2 class="section-title">Consulta regional</h2>
+                        <form id="regionalForm">
+                            <div class="field">
+                                <label for="regionalUf">Estado</label>
+                                <select id="regionalUf">
+                                    <option value="PR" selected>PR</option>
+                                    <option value="RS">RS</option>
+                                    <option value="SC">SC</option>
+                                    <option value="SP">SP</option>
+                                    <option value="MS">MS</option>
+                                    <option value="MG">MG</option>
+                                    <option value="GO">GO</option>
+                                    <option value="DF">DF</option>
+                                </select>
+                            </div>
+
+                            <details class="technical-params">
+                                <summary>Alterar parâmetros técnicos</summary>
+                                <div class="technical-params-body">
+                                    <h3>Parâmetros técnicos</h3>
+
+                                    <div class="result-grid">
+                                        <div class="field">
+                                            <label for="regionalSafra">Safra</label>
+                                            <select id="regionalSafra">
+                                                <option value="2025/2026" selected>2025/2026</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="regionalAnoPlantio">Ano de plantio</label>
+                                            <input id="regionalAnoPlantio" type="number" min="2020" max="2035" value="2026">
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="regionalGrupoCultivar">Grupo cultivar</label>
+                                            <select id="regionalGrupoCultivar">
+                                                <option value="I">I</option>
+                                                <option value="II" selected>II</option>
+                                                <option value="III">III</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="regionalSoloAd">Solo AD</label>
+                                            <select id="regionalSoloAd">
+                                                <option value="AD1">AD1</option>
+                                                <option value="AD2">AD2</option>
+                                                <option value="AD3">AD3</option>
+                                                <option value="AD4" selected>AD4</option>
+                                                <option value="AD5">AD5</option>
+                                                <option value="AD6">AD6</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="regionalCodManejo">Manejo</label>
+                                            <select id="regionalCodManejo">
+                                                <option value="1" selected>Sequeiro</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="field">
+                                            <label for="regionalRiscoMax">Risco máximo</label>
+                                            <select id="regionalRiscoMax">
+                                                <option value="20">Somente 20%</option>
+                                                <option value="30">Até 30%</option>
+                                                <option value="40" selected>Até 40%</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <button class="primary-button full-button" id="regionalSubmit" type="submit">Listar municípios aptos</button>
+                            <p class="helper-note" id="regionalDefaultParams">Parâmetros padrão: Safra 2025/2026 · Grupo II · Solo AD4 · Sequeiro · Risco até 40%</p>
+                        </form>
+
+                        <div class="result-panel">
+                            <div class="result-card primary">
+                                <h3>Municípios aptos por ZARC</h3>
+                                <p class="result-subtitle">Consulta regional para cevada de sequeiro</p>
+                                <div class="summary-grid">
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalUfResumo">PR</span>
+                                        <span class="summary-label">UF</span>
+                                    </div>
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalTotal">0</span>
+                                        <span class="summary-label">Municípios</span>
+                                    </div>
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalScoreMedio">-</span>
+                                        <span class="summary-label">Score médio</span>
+                                    </div>
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalRisco20">0</span>
+                                        <span class="summary-label">Risco 20%</span>
+                                    </div>
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalRisco30">0</span>
+                                        <span class="summary-label">Risco 30%</span>
+                                    </div>
+                                    <div class="summary-item">
+                                        <span class="summary-value" id="regionalRisco40">0</span>
+                                        <span class="summary-label">Risco 40%</span>
+                                    </div>
+                                </div>
+                                <p class="result-note" id="regionalFiltroResumo">Safra 2025/2026 · Grupo II · Solo AD4 · Sequeiro</p>
+                                <p class="result-note" id="regionalMessage">Escolha os filtros e consulte os municípios com melhor janela ZARC.</p>
+                                <p class="result-note">O ranking respeita primeiro o risco oficial do ZARC. O score regional é complementar e serve apenas para ordenar municípios dentro do mesmo nível de risco.</p>
+                                <p class="result-note">O score regional é um índice complementar usado apenas para ordenar municípios que já possuem indicação no ZARC. Ele não substitui o zoneamento oficial.</p>
+                                <p class="result-note">Municípios sem indicação no ZARC não recebem score regional e são classificados como fora do zoneamento oficial para a combinação consultada.</p>
+                                <p class="info-box">O ZARC é o critério oficial de zoneamento agrícola. O AgroData Engine não substitui o ZARC; ele organiza seus dados em uma interface geográfica e interativa.</p>
+                            </div>
+
+                            <div class="result-card">
+                                <h3>Ranking de municípios</h3>
+                                <div class="result-placeholder" id="regionalPlaceholder">Nenhuma consulta regional realizada.</div>
+                                <div class="regional-list" id="regionalList"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="slide">
+                        <h2 class="section-title">Critérios de apoio</h2>
+                        <div class="cevada-card">
+                            <div class="cevada-kpis">
+                                <div class="kpi">
+                                    <strong>10-22°C</strong>
+                                    <span>Faixa térmica</span>
+                                </div>
+                                <div class="kpi">
+                                    <strong>45-150</strong>
+                                    <span>mm/mês</span>
+                                </div>
+                                <div class="kpi">
+                                    <strong>Frio</strong>
+                                    <span>Perfil</span>
+                                </div>
+                            </div>
+                            <div>
+                                <h2 class="section-title">Cores do ZARC</h2>
+                                <div class="gradient-scale"></div>
+                                <div class="scale-labels">
+                                    <span>Fora</span>
+                                    <span>Restrito</span>
+                                    <span>Viável</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="slide">
+                        <h2 class="section-title">Áreas analisadas</h2>
+                        <div class="summary-grid">
+                            <div class="summary-item">
+                                <span class="summary-value" id="totalAnalyses">0</span>
+                                <span class="summary-label">Total</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="summary-value" id="aptAnalyses">0</span>
+                                <span class="summary-label">Viáveis</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="summary-value" id="averageScore">0</span>
+                                <span class="summary-label">Com laudo</span>
+                            </div>
+                        </div>
+                        <div class="button-row">
+                            <button class="secondary-button" id="exportButton" type="button">Exportar CSV</button>
+                            <button class="secondary-button" id="clearButton" type="button">Limpar</button>
+                        </div>
+                        <div class="history-list" id="historyList">
+                            <div class="history-empty">Nenhuma análise registrada.</div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </aside>
+
+        <aside class="floating-legend" aria-label="Legenda">
+            <strong>ZARC oficial</strong>
+            <div class="legend-items">
+                <div class="relief-item">
+                    <span class="legend-swatch" style="background:#2ecc71"></span>
+                    <span>ZARC 20% / Viável</span>
+                </div>
+                <div class="relief-item">
+                    <span class="legend-swatch" style="background:#f1c40f"></span>
+                    <span>ZARC 30% / Viável com atenção</span>
+                </div>
+                <div class="relief-item">
+                    <span class="legend-swatch" style="background:#e67e22"></span>
+                    <span>ZARC 40% / Restrito</span>
+                </div>
+                <div class="relief-item">
+                    <span class="legend-swatch" style="background:#e74c3c"></span>
+                    <span>Fora do zoneamento / Não recomendado</span>
+                </div>
+                <div class="relief-item">
+                    <span class="legend-swatch" style="background:#7f8c8d"></span>
+                    <span>Sem dados</span>
+                </div>
+            </div>
+            <div class="relief-legend">
+                <strong>Relevo</strong>
+                <div class="relief-items">
+                    <div class="relief-item">
+                        <span class="relief-swatch" style="background:#d6e6bd"></span>
+                        <span>Baixadas e áreas planas</span>
+                    </div>
+                    <div class="relief-item">
+                        <span class="relief-swatch" style="background:#ead18b"></span>
+                        <span>Terreno intermediário</span>
+                    </div>
+                    <div class="relief-item">
+                        <span class="relief-swatch" style="background:#b88957"></span>
+                        <span>Altitudes elevadas</span>
+                    </div>
+                    <div class="relief-item">
+                        <span class="relief-swatch" style="background:#7b6a62"></span>
+                        <span>Encostas e relevo acentuado</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="scripts/mapa.js"></script>
+</body>
+</html>
